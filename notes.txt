@@ -1,0 +1,317 @@
+$? stores the exit status of the most recently executed command.
+
+- 0 means success.
+- A non-zero value means failure.
+- Use it immediately after a command; the next command will replace it.
+- In CI/CD pipelines, a script must return 0 for success and non-zero for failure.
+
+Example:
+
+command
+status=$?
+
+if [ "$status" -ne 0 ]; then
+    echo "Command failed with status $status" >&2
+    exit "$status"
+fi
+
+-f checks whether the path is a regular file.
+
+Example:
+
+if [ -f "/path/to/file" ]; then
+    echo "File exists"
+else
+    echo "File not found" >&2
+    exit 1
+fi
+
+exit 1 terminates the script with a failure status.
+exit 0 indicates successful completion.
+
+Use exit statuses consistently in deployment and automation scripts:
+
+- exit 0: task completed successfully
+- exit 1: general failure
+- exit 2: invalid usage or missing argument
+
+Important DevOps shell scripting concepts:
+
+1. Variables
+   - Variables store paths, environments, image names, versions, secrets, and configuration values.
+   - Use environment variables for values supplied by CI/CD systems.
+   - Use "${VARIABLE}" when expanding a variable.
+   - Use "${VARIABLE:-default}" to supply a default for an unset or empty variable.
+   - Never hard-code passwords, API keys, tokens, or private keys.
+   - Pass secrets through secure CI/CD variables, secret managers, or environment variables.
+
+Example:
+
+APP_ENV="${APP_ENV:-production}"
+IMAGE_TAG="${IMAGE_TAG:-latest}"
+DEPLOY_DIR="${DEPLOY_DIR:-/opt/myapp}"
+
+2. Positional arguments
+   - $0 is the script name.
+   - $1, $2, and other values are arguments supplied to the script.
+   - $# is the total number of arguments.
+   - "$@" preserves and forwards each argument separately.
+   - Validate required arguments before performing system changes.
+
+Example:
+
+if [ "$#" -lt 1 ]; then
+    echo "Usage: $0 <package-name>" >&2
+    exit 2
+fi
+
+package="$1"
+
+3. Command substitution
+   - $(command) captures command output in a variable.
+   - Use command substitution for dynamic values such as timestamps, Git commits, and hostnames.
+   - Quote the result to preserve whitespace: "timestamp=$(date +%Y%m%d-%H%M%S)"
+
+Example:
+
+GIT_COMMIT=$(git rev-parse --short HEAD)
+HOSTNAME_VALUE=$(hostname)
+
+4. Strict Bash mode
+   - set -e: stop after an unhandled command failure.
+   - set -u: treat references to unset variables as errors.
+   - set -o pipefail: make pipelines fail when any command fails.
+   - set -Eeuo pipefail: combine strict error handling and ERR traps.
+   - ERR traps are useful for logging line numbers and command failures.
+
+Example:
+
+set -Eeuo pipefail
+
+trap 'echo "ERROR: command failed at line $LINENO" >&2' ERR
+
+5. Pipelines
+   - A pipeline sends the output of one command to the next command.
+   - The pipeline status normally comes from the last command.
+   - pipefail is important in deployment and CI/CD scripts because a hidden failure can appear successful.
+
+Example:
+
+set -o pipefail
+cat file.txt | grep "SUCCESS"
+
+6. Functions
+   - Functions separate repeatable logic such as validation, logging, backups, or cleanup.
+   - Use local for variables declared inside a function.
+   - Return status 0 for success and a non-zero status for failure.
+   - Pass only required values as function arguments.
+
+Example:
+
+check_directory() {
+    local directory=$1
+
+    [ -d "$directory" ] || {
+        echo "Directory not found: $directory" >&2
+        return 1
+    }
+}
+
+7. Conditionals
+   - Use if statements to validate prerequisites and choose safe execution paths.
+   - Test files with -f, directories with -d, and readable files with -r.
+   - Use systemctl in Linux service automation.
+   - Check command availability with command -v.
+
+Example:
+
+if ! command -v docker >/dev/null 2>&1; then
+    echo "Docker is not installed" >&2
+    exit 1
+fi
+
+8. Loops
+   - for loops process lists, arrays, files, server names, and container names.
+   - while loops can repeat health checks or wait for services and deployments.
+   - Infinite loops must include sleep and a clear exit strategy.
+   - Always add limits or timeouts to wait loops in CI/CD pipelines.
+
+Example:
+
+for service in nginx docker ssh; do
+    systemctl is-active --quiet "$service" || echo "$service is stopped"
+done
+
+9. Logging and output
+   - Use separate standard output and standard error streams.
+   - Send normal progress to stdout.
+   - Send warnings and errors to stderr using >&2.
+   - Include timestamps and context in CI/CD and production logs.
+
+Example:
+
+log() {
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"
+}
+
+error() {
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] ERROR: $*" >&2
+}
+
+10. File and directory safety
+   - Quote paths to support spaces and special characters.
+   - Prefer absolute paths in scheduled and automated scripts.
+   - Use mkdir -p only when directory creation is intended.
+   - Check paths before deleting, moving, or overwriting files.
+   - Never use broad recursive deletion with variables in production.
+
+Example:
+
+if [ -d "$DEPLOY_DIR" ]; then
+    cd "$DEPLOY_DIR" || exit 1
+else
+    echo "Deployment directory missing: $DEPLOY_DIR" >&2
+    exit 1
+fi
+
+11. Process and service management
+   - Use systemctl is-active to check a service.
+   - Use systemctl restart or reload only after validating the service and configuration.
+   - Capture process, container, or service IDs when lifecycle control is required.
+   - Add health checks after starting or restarting applications.
+
+Example:
+
+systemctl is-active --quiet nginx
+echo "Nginx status: $?"
+
+12. Deployment automation
+   - Validate the application directory and configuration.
+   - Pull or checkout a specific version or commit.
+   - Build and tag application artifacts.
+   - Stop, replace, or start workloads safely.
+   - Verify application health before reporting success.
+   - Roll back or preserve the previous release when deployment fails.
+   - Make deployments repeatable and avoid manual-only steps.
+
+Example flow:
+
+validate configuration
+pull application version
+build artifact or image
+start or update workload
+run health check
+print success or trigger rollback
+
+13. CI/CD integration
+   - Scripts should run non-interactively.
+   - Replace prompts and passwords with validated variables or secret stores.
+   - Print clear error messages and failing command output.
+   - Keep credentials outside source control.
+   - Set explicit work directories and absolute paths.
+   - Ensure the script returns a meaningful exit status.
+
+Common CI/CD stages:
+
+- Checkout
+- Validate
+- Build
+- Test
+- Package
+- Deploy
+- Verify
+- Notify
+
+14. Infrastructure automation
+   - Shell scripts can automate Linux setup, backups, log collection, package installation, and monitoring.
+   - Prefer configuration management tools for long-term infrastructure state.
+   - Prefer CI/CD platforms for approvals, audit trails, secrets, and scheduled execution.
+   - Keep shell scripts small and call specialized tools such as Docker, Kubernetes, Git, Ansible, Terraform, or cloud CLIs.
+
+15. Containers and Kubernetes
+   - Docker scripts may build, tag, push, run, stop, or remove images and containers.
+   - Kubernetes scripts commonly use kubectl, Helm, and manifests.
+   - Validate image names and tags before deployment.
+   - Wait for rollout completion and verify pod health.
+   - Avoid hard-coding cluster credentials inside scripts.
+
+Example:
+
+docker build -t "myapp:${GIT_COMMIT}" .
+docker push "myapp:${GIT_COMMIT}"
+
+16. Security basics
+   - Use chmod 600 for private secret files.
+   - Use least-privilege accounts and sudo only where required.
+   - Validate untrusted input before using it in commands.
+   - Avoid eval and untrusted dynamic command construction.
+   - Never log secrets.
+   - Prefer secret managers or CI/CD secret stores over plain-text files.
+
+17. Idempotency
+   - An idempotent script produces the same result when run once or multiple times.
+   - Use mkdir -p, package checks, and conditional configuration updates.
+   - Check existing resources before creating, starting, or modifying them.
+   - Deployment scripts should tolerate retries caused by CI/CD failures or restarts.
+
+Example:
+
+mkdir -p "$DEPLOY_DIR"
+
+if systemctl is-active --quiet nginx; then
+    echo "Nginx is already running"
+else
+    systemctl start nginx
+fi
+
+18. Health checks and rollback
+   - Check disk, memory, CPU, application endpoints, service status, and dependencies.
+   - Use curl or wget for endpoint checks in larger scripts.
+   - Set a timeout and bounded retry count.
+   - Preserve or label the previous release for rollback.
+   - Do not report deployment success before health verification.
+
+Example:
+
+if curl --fail --silent --show-error --max-time 10 \
+    "http://localhost/health" >/dev/null; then
+    echo "Health check passed"
+else
+    echo "Health check failed" >&2
+    exit 1
+fi
+
+19. Script portability
+   - Write #!/bin/bash unless the script specifically targets another shell.
+   - Check for required Linux commands at startup.
+   - Avoid Bash features when POSIX shell portability is required.
+   - Use Bash 4 or later features only when that minimum is documented.
+   - Test on the same OS and package versions used in production.
+
+Example:
+
+for required_command in git docker systemctl; do
+    if ! command -v "$required_command" >/dev/null 2>&1; then
+        echo "Required command not found: $required_command" >&2
+        exit 1
+    fi
+done
+
+20. ShellCheck
+   - ShellCheck identifies unsafe variable use, quoting errors, and common shell bugs.
+   - Run it before committing or deploying scripts.
+
+Example:
+
+shellcheck *.sh error-handling/*.sh
+
+21. Syntax and runtime debugging
+   - bash -n checks syntax without executing commands.
+   - bash -x traces commands and variable expansion.
+   - echo, log functions, and error traps help locate failures.
+   - Avoid adding secrets to debug output.
+
+Example:
+
+bash -n deploy.sh
+bash -x deploy.sh
